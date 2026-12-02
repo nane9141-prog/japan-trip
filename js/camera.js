@@ -33,7 +33,7 @@ export function initCamera({ goSettings }) {
   });
 }
 
-async function toJpeg(file, max = 1600) {
+export async function toJpeg(file, max = 1600) {
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');

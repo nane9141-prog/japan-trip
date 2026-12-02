@@ -122,6 +122,8 @@
 
       <div id="walletExp" hidden>
         <div class="exptotal" id="expTotal"></div>
+        <button class="btn btn--block cambtn" id="btnReceipt">🧾 영수증 찍어서 자동 입력</button>
+        <input type="file" id="receiptInput" accept="image/*" capture="environment" hidden>
         <form class="expform" id="expForm" autocomplete="off">
           <div class="inline">
             <button type="button" class="btn expcur" id="expCur" data-cur="JPY">¥</button>
@@ -378,10 +380,11 @@
   <dialog class="sheet" id="expDialog">
     <form id="expEditForm" method="dialog">
       <div class="sheet__head">
-        <h3>지출 편집</h3>
+        <h3 id="expDialogTitle">지출 편집</h3>
         <button class="iconbtn" value="cancel" formnovalidate aria-label="닫기">✕</button>
       </div>
       <div class="sheet__body">
+        <div class="receipt" id="expReceipt"></div>
         <div class="grid2">
           <label class="field"><span>금액</span><input name="amount" inputmode="decimal"></label>
           <label class="field"><span>통화</span><select name="cur"><option value="JPY">¥ 엔</option><option value="KRW">₩ 원</option></select></label>

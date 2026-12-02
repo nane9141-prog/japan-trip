@@ -2,6 +2,8 @@
 import { getTrip } from './store.js';
 import { $, $$, esc, uid, fmtDate, todayISO, toast } from './util.js';
 import { putFile, getFile, delFile } from './idb.js';
+import { askJSON, aiReady } from './ai.js';
+import { toJpeg } from './camera.js';
 
 const KEY = 'jt.wallet.v1';
 const BTYPES = {
@@ -25,6 +27,7 @@ let w = load();
 let seg = 'book';
 let editingB = null;   // { id, files: [] }
 let editingE = null;
+let pendingReceipt = null;   // { key, items, saved }
 const urlCache = new Map();
 
 function load() {
@@ -86,6 +89,21 @@ export function initWallet() {
     editingB.removed.push(b.dataset.rm);
     renderBookFiles();
   });
+
+  $('#btnReceipt').addEventListener('click', () => {
+    if (!aiReady()) { toast('설정 → AI 일정 수정에서 API 키를 먼저 입력해 주세요'); $('#btnSettings').click(); return; }
+    $('#receiptInput').click();
+  });
+  $('#receiptInput').addEventListener('change', e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) scanReceipt(f);
+  });
+  $('#expDialog').addEventListener('close', async () => {
+    // 새 영수증을 저장하지 않고 닫으면 사진 정리
+    if (pendingReceipt && !pendingReceipt.saved) await delFile(pendingReceipt.key);
+    pendingReceipt = null;
+  });
+  $('#expReceipt').addEventListener('click', e => { const t = e.target.closest('[data-key]'); if (t) openFile(t.dataset.key); });
 
   const ef = $('#expEditForm');
   ef.cat.innerHTML = Object.entries(ECATS).map(([k, c]) => `<option value="${k}">${c.icon} ${c.label}</option>`).join('');
@@ -199,7 +217,7 @@ function renderExpenses() {
         <ul>${items.map(e => `
           <li><button class="erow" data-w="exp" data-id="${e.id}">
             <span>${ECATS[e.cat]?.icon || '💴'}</span>
-            <span class="erow__m">${esc(e.memo || ECATS[e.cat]?.label || '')}${e.pay === 'cash' ? ' <small>현금</small>' : ''}</span>
+            <span class="erow__m">${esc(e.memo || ECATS[e.cat]?.label || '')}${e.pay === 'cash' ? ' <small>현금</small>' : ''}${e.receipt ? ' 🧾' : ''}</span>
             <b>${e.cur === 'KRW' ? won(e.amount) : yen(e.amount)}</b>
           </button></li>`).join('')}</ul>
       </li>`;
@@ -228,6 +246,10 @@ function addExpense(ev) {
 function openExpense(id) {
   const e = w.expenses.find(x => x.id === id); if (!e) return;
   editingE = id;
+  pendingReceipt = null;
+  $('#expDialogTitle').textContent = '지출 편집';
+  $('#expDelete').hidden = false;
+  renderReceipt(e.receipt, e.items);
   const f = $('#expEditForm');
   f.amount.value = e.amount; f.cur.value = e.cur; f.cat.value = e.cat;
   f.memo.value = e.memo || ''; f.date.value = e.date; f.pay.value = e.pay || 'card';
@@ -236,11 +258,24 @@ function openExpense(id) {
 function saveExpense(ev) {
   if (ev.submitter?.value !== 'save') return;
   const f = $('#expEditForm');
+  if (!editingE && pendingReceipt) {   // 영수증으로 새로 추가
+    const amount = parseFloat(String(f.amount.value).replace(/[^\d.]/g, ''));
+    if (!amount) { toast('금액을 확인해 주세요'); return; }
+    pendingReceipt.saved = true;
+    w.expenses.push({
+      id: uid(), at: Date.now(), amount, cur: f.cur.value, cat: f.cat.value, memo: f.memo.value.trim(),
+      date: f.date.value || todayISO(), pay: f.pay.value, receipt: pendingReceipt.key, items: pendingReceipt.items,
+    });
+    save(); render(); toast('영수증으로 기록했어요');
+    return;
+  }
   const e = w.expenses.find(x => x.id === editingE); if (!e) return;
   Object.assign(e, { amount: parseFloat(f.amount.value) || e.amount, cur: f.cur.value, cat: f.cat.value, memo: f.memo.value.trim(), date: f.date.value || e.date, pay: f.pay.value });
   save(); render();
 }
-function deleteExpense() {
+async function deleteExpense() {
+  const e = w.expenses.find(x => x.id === editingE);
+  if (e?.receipt) await delFile(e.receipt);
   w.expenses = w.expenses.filter(x => x.id !== editingE);
   save(); render(); $('#expDialog').close();
 }
@@ -305,4 +340,64 @@ async function deleteBooking() {
   w.bookings = w.bookings.filter(x => x.id !== b.id);
   save(); render();
   $('#bookDialog').close();
+}
+
+/* ---------- 영수증 인식 ---------- */
+const RECEIPT_SYSTEM = `일본 영수증(レシート·領収書)을 읽어 가계부 항목으로 정리합니다. 반드시 JSON 하나만 출력합니다:
+{"store":"가게 이름 원문","store_ko":"가게 이름 한국어 표기(유명 체인은 한국에서 부르는 이름)","date":"YYYY-MM-DD (없으면 빈 문자열)","time":"HH:MM (없으면 빈 문자열)","total":세금 포함 최종 결제 금액(숫자만),"currency":"JPY","category":"food|cafe|move|shop|sight|stay|etc","payment":"cash|card|unknown","items":[{"name":"품목 한국어 번역","price":숫자}],"tax_free":면세 영수증이면 true}
+- total은 合計·お会計·ご請求額 등 실제로 낸 금액. 받은 돈(お預り)·거스름돈(お釣り)과 헷갈리지 마세요.
+- 현금(現金)이면 cash, 카드·クレジット·IC·QR·交通系 전자결제면 card.
+- 편의점·드럭스토어·백화점은 shop, 식당은 food, 카페·디저트는 cafe, 교통·택시·주차·주유는 move, 입장료·체험은 sight.
+- 영수증이 아니거나 금액을 읽을 수 없으면 total을 0으로.`;
+
+async function scanReceipt(file) {
+  const btn = $('#btnReceipt');
+  btn.disabled = true; btn.textContent = '🧾 영수증 읽는 중… (5~15초)';
+  let key = null;
+  try {
+    const img = await toJpeg(file, 1800);
+    key = `rc_${uid()}`;
+    await putFile(key, img.blob);
+    const r = await askJSON(RECEIPT_SYSTEM, '이 영수증을 정리해 주세요.', undefined, [img]);
+    const total = Number(r.total) || 0;
+    if (!total) toast('금액을 읽지 못했어요. 직접 입력해 주세요');
+
+    const t = todayISO();
+    const trip = getTrip();
+    const inTrip = d => trip.days.some(x => x.date === d);
+    // 영수증 날짜가 여행 기간이면 그 날짜, 아니면 오늘 (오인식 방지)
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && (inTrip(r.date) || r.date === t) ? r.date : t;
+    const items = Array.isArray(r.items) ? r.items.filter(i => i?.name).slice(0, 30).map(i => ({ name: String(i.name), price: Number(i.price) || 0 })) : [];
+
+    editingE = null;
+    pendingReceipt = { key, items, saved: false };
+    const f = $('#expEditForm');
+    f.amount.value = total || '';
+    f.cur.value = r.currency === 'KRW' ? 'KRW' : 'JPY';
+    f.cat.value = ECATS[r.category] ? r.category : 'etc';
+    f.pay.value = r.payment === 'cash' ? 'cash' : 'card';
+    f.date.value = date;
+    f.memo.value = [r.store_ko || r.store, r.tax_free ? '면세' : ''].filter(Boolean).join(' · ');
+    $('#expDialogTitle').textContent = '영수증 확인';
+    $('#expDelete').hidden = true;
+    renderReceipt(key, items);
+    $('#expDialog').showModal();
+  } catch (e) {
+    if (key) await delFile(key);
+    toast(`영수증 인식 실패: ${e.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = '🧾 영수증 찍어서 자동 입력';
+  }
+}
+
+async function renderReceipt(key, items = []) {
+  const el = $('#expReceipt');
+  if (!key) { el.innerHTML = ''; return; }
+  el.innerHTML = `
+    <button type="button" class="thumb" data-key="${key}" aria-label="영수증 크게 보기"></button>
+    ${items?.length
+      ? `<ul>${items.slice(0, 8).map(i => `<li><span>${esc(i.name)}</span><b>${i.price ? yen(i.price) : ''}</b></li>`).join('')}${items.length > 8 ? `<li class="hint">외 ${items.length - 8}개</li>` : ''}</ul>`
+      : '<p class="hint">금액·가게·분류를 확인하고 저장하세요.</p>'}`;
+  const url = await fileUrl(key);
+  if (url) el.querySelector('.thumb').style.backgroundImage = `url("${url}")`;
 }
