@@ -58,7 +58,10 @@
         <div class="live__actions">
           <button class="btn btn--sm" data-live="speak">🔊 읽기</button>
           <button class="btn btn--sm" data-live="show">크게 보기</button>
-          <label class="switch"><input type="checkbox" id="autoSpeak"><span>번역 자동 읽기</span></label>
+        </div>
+        <div class="live__opts">
+          <label class="switch"><input type="checkbox" id="autoSpeak"><span>🔊 번역 자동 읽기</span></label>
+          <label class="switch"><input type="checkbox" id="earMode"><span>🎧 이어폰 모드</span></label>
         </div>
       </div>
 
@@ -101,6 +104,7 @@
           </select>
         </label>
         <label class="field" id="keyField" hidden><span>API 키</span><input id="setKey" placeholder="AIza..." autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="setSaver"><span>데이터 절약 — 말하는 도중 미리보기 번역 끄기 (문장이 끝난 뒤에만 번역)</span></label>
         <p class="hint">기본 엔진이 막히면 자동으로 다른 엔진으로 넘어갑니다. API 키는 이 기기에만 저장됩니다.</p>
       </div>
 

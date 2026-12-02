@@ -35,6 +35,7 @@ function renderHeader() {
 function initSettings() {
   $('#setTitle').addEventListener('change', e => mutate(t => { t.title = e.target.value.trim() || '일본 여행'; }));
   $('#setProvider').addEventListener('change', e => { saveSettings({ provider: e.target.value }); renderSettings(); });
+  $('#setSaver').addEventListener('change', e => { saveSettings({ saver: e.target.checked }); toast(e.target.checked ? '데이터 절약 켜짐' : '데이터 절약 꺼짐'); });
   $('#setKey').addEventListener('change', e => { saveSettings({ gcpKey: e.target.value.trim() }); toast('저장했어요'); });
 
   $('#btnExport').addEventListener('click', async () => {
@@ -68,6 +69,7 @@ function renderSettings() {
   $('#setTitle').value = getTrip().title;
   $('#setProvider').value = s.provider;
   $('#setKey').value = s.gcpKey;
+  $('#setSaver').checked = !!s.saver;
   $('#keyField').hidden = s.provider !== 'google-cloud';
 
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;

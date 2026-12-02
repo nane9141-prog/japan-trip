@@ -173,7 +173,12 @@ main { flex: 1; position: relative; overflow: hidden; }
 .live__src { font-size: 15px; color: var(--ink-2); margin-top: 12px; min-height: 1.4em; word-break: break-word; }
 .live__dst { font-size: 25px; font-weight: 750; letter-spacing: -.02em; line-height: 1.35; margin-top: 6px; flex: 1; word-break: keep-all; overflow-wrap: anywhere; }
 .live__actions { display: flex; gap: 6px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-.switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); margin-left: auto; font-weight: 600; }
+.live__opts { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
+.live__dst { transition: color .2s; }
+.live__dst.is-interim { color: var(--ink-3); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin: 4px 0 8px; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); margin: 1px 0 0; flex: none; }
 .switch input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
 .typebox { display: flex; gap: 8px; margin: 12px 0; }
 .typebox input { flex: 1; min-width: 0; }

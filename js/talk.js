@@ -19,6 +19,7 @@ let live = { src: '', dst: '', to: 'ko' };
 let history = [];
 let voices = [];
 let wakeLock = null;
+let ttsQueue = 0;
 
 const PHRASES = [
   ['이거 주세요', 'これをください', '코레오 쿠다사이'],
@@ -43,6 +44,7 @@ export function initTalk() {
   $('#langFrom').innerHTML = opts; $('#langTo').innerHTML = opts;
   $('#langFrom').value = s.from; $('#langTo').value = s.to;
   $('#autoSpeak').checked = !!s.autoSpeak;
+  $('#earMode').checked = !!s.earMode;
   live.to = s.to;
 
   $('#langFrom').addEventListener('change', onLangChange);
@@ -53,6 +55,11 @@ export function initTalk() {
     onLangChange();
   });
   $('#autoSpeak').addEventListener('change', e => saveSettings({ autoSpeak: e.target.checked }));
+  $('#earMode').addEventListener('change', e => {
+    const on = e.target.checked;
+    saveSettings(on ? { earMode: true, autoSpeak: true } : { earMode: false });
+    if (on) { $('#autoSpeak').checked = true; toast('이어폰을 연결하세요. 번역 음성을 들으면서 계속 통역합니다'); }
+  });
   $('#btnMic').addEventListener('click', () => (active ? stop() : start()));
   $('#typeForm').addEventListener('submit', onType);
   $('#live').addEventListener('click', e => {
@@ -189,12 +196,13 @@ function showInterim(text) {
 }
 
 async function liveTranslate(text) {
+  if (getSettings().saver) return;           // 데이터 절약: 문장 확정 후에만 번역
   interimCtl?.abort();
   interimCtl = new AbortController();
   const { from, to } = getSettings();
   try {
     const out = await translate(text, from, to, interimCtl.signal);
-    if (live.src === text) { live.dst = out; $('#liveDst').textContent = out; }
+    if (live.src === text) { live.dst = out; setDst(out, true); }
   } catch { /* 무시: 확정 시 다시 번역 */ }
 }
 
@@ -216,12 +224,13 @@ async function addEntry(src, from, to, autoSpeak = false) {
   const e = { id: uid(), src, dst: '', from, to, at: Date.now() };
   history.unshift(e);
   if (history.length > 150) history.length = 150;
-  live = { src, dst: '…', to };
-  $('#liveSrc').textContent = src; $('#liveDst').textContent = '…';
+  const prevDst = live.src && src.startsWith(live.src.slice(0, 4)) ? live.dst : '';
+  live = { src, dst: prevDst || '…', to };
+  $('#liveSrc').textContent = src; setDst(live.dst, true);
   renderHistory();
   try { e.dst = await translate(src, from, to); }
   catch (err) { e.dst = `⚠︎ 번역 실패 (${err.message})`; }
-  if (live.src === src) { live.dst = e.dst; $('#liveDst').textContent = e.dst; }
+  if (live.src === src) { live.dst = e.dst; setDst(e.dst, false); }
   saveHistory(); renderHistory();
   if (autoSpeak && !e.dst.startsWith('⚠')) speak(e.dst, to);
 }
@@ -271,11 +280,20 @@ function speak(text, lang) {
   u.lang = tag; u.rate = 0.95;
   const v = voices.find(v => v.lang.replace('_', '-') === tag) || voices.find(v => v.lang.startsWith(tag.slice(0, 2)));
   if (v) u.voice = v;
-  // 스피커 소리를 다시 인식하지 않도록 재생 중엔 마이크 일시정지
+  if (getSettings().earMode) {
+    // 이어폰 모드: 마이크를 멈추지 않고 문장을 순서대로 읽음 (밀리면 최신 문장만)
+    u.rate = 1.1;
+    if (ttsQueue >= 2) { speechSynthesis.cancel(); ttsQueue = 0; }
+    ttsQueue++;
+    u.onend = u.onerror = () => { ttsQueue = Math.max(0, ttsQueue - 1); };
+    speechSynthesis.speak(u);
+    return;
+  }
+  // 스피커 모드: 번역 음성을 다시 인식하지 않도록 재생 중엔 마이크 일시정지
   if (active) { paused = true; clearTimeout(silenceTimer); try { rec?.abort(); } catch { /* ignore */ } }
   const resume = () => { if (paused) { paused = false; if (active) restartSoon(); } };
   u.onend = resume; u.onerror = resume;
-  speechSynthesis.cancel();
+  speechSynthesis.cancel(); ttsQueue = 0;
   speechSynthesis.speak(u);
 }
 
@@ -291,6 +309,11 @@ function setUI(on) {
   $('#btnMic').classList.toggle('is-on', on);
   $('#btnMic').setAttribute('aria-label', on ? '듣기 중지' : '듣기 시작');
   $('#live').classList.toggle('is-listening', on);
+}
+function setDst(text, interim) {
+  const el = $('#liveDst');
+  el.textContent = text;
+  el.classList.toggle('is-interim', interim);
 }
 const setStatus = t => { $('#liveStatus').textContent = t; };
 
