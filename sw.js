@@ -1,5 +1,5 @@
 // 오프라인 지원: 앱 화면은 캐시, 일정 데이터는 네트워크 우선, 지도 타일은 본 영역만 캐시
-const VERSION = 'jt-v7';
+const VERSION = 'jt-v8';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/util.js', 'js/plan.js', 'js/mapview.js', 'js/gmaps.js', 'js/translate.js', 'js/talk.js', 'js/config.js', 'js/gmapsapi.js', 'js/ai.js', 'js/aiedit.js', 'js/today.js', 'js/weather.js', 'js/wallet.js', 'js/idb.js', 'js/camera.js', 'js/offline.js',
@@ -11,7 +11,8 @@ const OFFLINE_CACHE = 'jt-tiles-offline';   // 설정에서 미리 받은 지도
 const TILE_MAX = 1500;
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache:'reload' → 브라우저 HTTP 캐시(GitHub Pages 10분)를 건너뛰고 항상 최신 파일을 저장
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -47,12 +48,25 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // 앱 파일 + 폰트 CDN: stale-while-revalidate
-  if (url.origin === location.origin || url.hostname === 'cdn.jsdelivr.net') {
+  // 앱 파일: 네트워크 우선(항상 최신) → 오프라인이거나 4초 안에 응답이 없으면 캐시
+  if (url.origin === location.origin) {
     e.respondWith(caches.open(VERSION).then(async c => {
-      const hit = await c.match(req, { ignoreSearch: true });
-      const net = fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
+      const net = fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok) c.put(req, res.clone()); return res; });
+      const timeout = new Promise(r => setTimeout(r, 4000));
+      try {
+        const res = await Promise.race([net, timeout]);
+        if (res) return res;
+      } catch { /* 오프라인 */ }
+      return (await c.match(req, { ignoreSearch: true })) || net;
+    }));
+    return;
+  }
+
+  // 폰트 CDN: 캐시 우선
+  if (url.hostname === 'cdn.jsdelivr.net') {
+    e.respondWith(caches.open(VERSION).then(async c => {
+      const hit = await c.match(req);
+      return hit || fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; });
     }));
   }
   // 그 외(번역·검색 API)는 네트워크 그대로

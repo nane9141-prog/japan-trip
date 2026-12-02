@@ -81,6 +81,15 @@ function initSettings() {
     await renderOffline();
     toast(stopped ? '중지했어요' : fail ? `완료 (실패 ${fail}장 — 다시 받으면 이어서 받아요)` : '오프라인 지도 준비 완료');
   });
+  $('#btnUpdate').addEventListener('click', async () => {
+    toast('최신 버전을 받는 중…');
+    // 앱 파일 캐시만 지우고(오프라인 지도·데이터는 유지) 새로 받기
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('jt-v')).map(k => caches.delete(k)));
+    const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
+    await Promise.all(regs.map(r => r.unregister()));
+    location.reload();
+  });
   $('#btnOffClear').addEventListener('click', async () => {
     if (!confirm('받아둔 오프라인 지도를 삭제할까요?')) return;
     await clearOffline(); renderOffline(); toast('삭제했어요');
@@ -174,7 +183,15 @@ async function boot() {
   go(location.hash.slice(1) || 'today');
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));
+    // 새 버전이 설치되면 자동으로 한 번 새로고침
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) { reloaded = true; location.reload(); }
+    });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then(reg => { reg.update(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); }); })
+      .catch(err => console.warn('SW', err));
   }
 }
 
