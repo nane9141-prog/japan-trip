@@ -1,0 +1,48 @@
+name: 여행 날씨 변경 감시
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'   # 3시간마다 (UTC 기준, 실제 실행은 몇 분~수십 분 늦을 수 있음)
+  workflow_dispatch:         # Actions 탭에서 수동 실행
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: weather-watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 예보 확인
+        id: w
+        run: node scripts/weather-watch.mjs
+
+      - name: 기록 저장
+        if: steps.w.outputs.changed == 'true' || steps.w.outputs.baseline == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/weather-log.json
+          git commit -m "날씨 예보 변경 기록" || exit 0
+          git pull --rebase -q && git push
+
+      - name: 알림 (이슈 댓글)
+        if: steps.w.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create weather --color 2B6CB0 --description "날씨 변경 알림" 2>/dev/null || true
+          N=$(gh issue list --label weather --state open --json number -q '.[0].number')
+          if [ -z "$N" ]; then
+            URL=$(gh issue create --title "☔ 여행 날씨 변경 알림" --label weather \
+              --body "여행 일정 지역의 시간대별 예보가 바뀌면 이 이슈에 댓글로 알려드려요. (@${{ github.repository_owner }})")
+            N=${URL##*/}
+          fi
+          gh issue comment "$N" --body-file /tmp/weather-msg.md

@@ -405,3 +405,33 @@ body.on-talk .mic { display: grid; }
 .receipt .hint { margin: 0; }
 #btnReceipt[disabled] { opacity: .6; }
 .sheet__foot .btn--primary { margin-left: auto; }
+
+/* 시간대별 비 */
+.daywx { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 8px; margin: -2px 0 12px; }
+.daywx__top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-bottom: 8px; }
+.daywx__top b { font-weight: 700; color: var(--ink-2); }
+.daywx__top b.is-rain { color: #2B6CB0; }
+.rb__bars { display: grid; grid-template-columns: repeat(18, 1fr); gap: 2px; height: 28px; align-items: end; }
+.rb__c { display: block; height: var(--p); border-radius: 2px 2px 0 0; background: var(--surface-2); }
+.rb__l1 { background: #A9C8EA; } .rb__l2 { background: #5B9BD5; } .rb__l3 { background: #2B6CB0; }
+.rb__x { display: grid; grid-template-columns: repeat(6, 1fr); font-size: 10px; color: var(--ink-3); margin-top: 3px; }
+.rb--sm { width: 100%; margin: 4px 0 2px; }
+.rb--sm .rb__bars { height: 16px; gap: 1px; }
+.wx__rain { font-size: 10.5px !important; line-height: 1.3; color: #2B6CB0 !important; }
+.tag--rain { background: #E3EEF9; color: #2B6CB0; }
+@media (prefers-color-scheme: dark) { .tag--rain { background: #1B2B3D; color: #8FB8E6; } .daywx__top b.is-rain, .wx__rain { color: #8FB8E6 !important; } }
+.tag--maybe { background: transparent; border: 1px dashed #A9C8EA; }
+.rb__l1 { background: repeating-linear-gradient(0deg, #A9C8EA 0 2px, transparent 2px 4px); }
+
+/* 날씨 변경 기록 */
+.wxch { font-size: 13px; margin: 6px 0 8px; }
+.wxch ul, .wxlog ul ul { margin: 2px 0 0; padding-left: 18px; color: var(--ink-2); }
+.wxlog { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 0 14px; margin: 0 0 14px; font-size: 13px; }
+.wxlog summary { padding: 13px 0; font-weight: 700; font-size: 14.5px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wxlog summary small { font-weight: 500; font-size: 11.5px; color: var(--ink-3); }
+.wxlog .hint { margin: 0 0 8px; }
+.wxlog__base { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 4px; }
+.wxlog__base li { display: flex; flex-direction: column; }
+.wxlog__base span { color: var(--ink-2); font-size: 12.5px; }
+.wxlog__list { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.wxlog__item small { color: var(--ink-3); font-weight: 600; }

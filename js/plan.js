@@ -1,6 +1,7 @@
 import { getTrip, mutate, onChange, findItem } from './store.js';
 import { $, esc, uid, fmtDate, todayISO, addDays, toast, dayColor, CATS } from './util.js';
 import { openAiEdit } from './aiedit.js';
+import { tripWeather, onWeather, cachedWeather, wmo, rainBar, rainSummary, isRainy } from './weather.js';
 import { hasGeo, placeUrl, dirUrl, routeUrl, parseLocation, searchPlaces } from './gmaps.js';
 
 let cur = null;          // 선택된 일자 id
@@ -35,7 +36,10 @@ export function initPlan(opts) {
   }
 
   onChange(render);
+  onWeather(render);
   render();
+  tripWeather(getTrip()).catch(() => {});
+  onChange(() => tripWeather(getTrip()).catch(() => {}));
 }
 
 function pickInitialDay(trip) {
@@ -62,6 +66,7 @@ export function render() {
   }
   const color = dayColor(di);
   const items = day.items;
+  const wx = cachedWeather()[day.id];
   const route = routeUrl(items);
 
   body.innerHTML = `
@@ -72,18 +77,25 @@ export function render() {
       </div>
       <button class="btn btn--sm" data-act="edit-day">편집</button>
     </div>
+    ${wx ? `
+    <div class="daywx">
+      <div class="daywx__top"><span>${wmo(wx.code)[0]} ${wmo(wx.code)[1]} · ${wx.min}°~${wx.max}° · 강수확률 ${wx.pop}%</span><b class="${wx.pop >= 50 ? 'is-rain' : ''}">${esc(rainSummary(wx))}</b></div>
+      ${rainBar(wx.hours)}
+    </div>` : ''}
     <div class="dayactions">
       <button class="btn btn--sm" data-act="map">🗺 지도에서 보기</button>
       ${route ? `<a class="btn btn--sm" href="${esc(route)}" target="_blank" rel="noopener">구글맵 하루 동선</a>` : ''}
       <button class="btn btn--sm" data-act="add-item">＋ 장소</button>
     </div>
-    ${items.length ? `<ol class="tl">${items.map((it, i) => itemHTML(it, i, items[i + 1], color, i === 0, i === items.length - 1)).join('')}</ol>`
+    ${items.length ? `<ol class="tl">${items.map((it, i) => itemHTML(it, i, items[i + 1], color, i === 0, i === items.length - 1, wx)).join('')}</ol>`
       : `<div class="empty">이 날의 장소를 추가해 보세요.</div>`}
     <div class="addrow"><button class="btn btn--block" data-act="add-item">＋ 장소 추가</button></div>`;
 }
 
-function itemHTML(it, i, next, color, first, last) {
+function itemHTML(it, i, next, color, first, last, wx) {
   const cat = CATS[it.cat] || CATS.etc;
+  const hr = it.time && wx?.hours ? wx.hours[parseInt(it.time, 10)] : null;
+  const rain = isRainy(hr) ? `<span class="tag tag--rain${hr[1] < 0.3 ? ' tag--maybe' : ''}">☔ ${hr[0]}%${hr[1] >= 0.3 ? ` · ${hr[1]}mm` : ''}</span>` : '';
   const leg = next ? `
     <li class="tl__row"><div></div>
       <div class="leg"><span>다음</span>
@@ -99,7 +111,7 @@ function itemHTML(it, i, next, color, first, last) {
           <button class="num" style="--c:${color}" data-act="toggle" data-id="${it.id}" aria-label="방문 체크">${it.done ? '✓' : i + 1}</button>
           <div class="card__main">
             <div class="card__name">${esc(it.name)}</div>
-            <div class="card__meta"><span class="tag">${cat.icon} ${cat.label}</span>${hasGeo(it) || it.gmaps ? '' : '<span>위치 미지정</span>'}</div>
+            <div class="card__meta"><span class="tag">${cat.icon} ${cat.label}</span>${rain}${hasGeo(it) || it.gmaps ? '' : '<span>위치 미지정</span>'}</div>
             ${it.memo ? `<div class="card__memo">${esc(it.memo)}</div>` : ''}
           </div>
         </div>

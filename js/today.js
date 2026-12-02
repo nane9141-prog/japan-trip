@@ -2,10 +2,12 @@
 import { getTrip, onChange, mutate, findItem } from './store.js';
 import { $, esc, fmtDate, todayISO, diffDays, dayColor, CATS } from './util.js';
 import { placeUrl, dirUrl } from './gmaps.js';
-import { tripWeather, wmo } from './weather.js';
+import { tripWeather, wmo, rainBar, rainSummary, rainWindows, isWet } from './weather.js';
 import { walletSummary } from './wallet.js';
 
 let weather = {};
+let wxlog = null;
+const SEEN_KEY = 'jt.wxlog.seen';
 let nav = {};
 const RAIN = 60;
 
@@ -19,10 +21,12 @@ const isActive = () => $('#view-today').classList.contains('is-active');
 
 export async function renderToday() {
   draw();
-  try {
-    weather = await tripWeather(getTrip());
-    draw();
-  } catch { /* 오프라인: 마지막 예보 또는 없음 */ }
+  const jobs = [
+    tripWeather(getTrip()).then(w => { weather = w; }).catch(() => {}),
+    fetch('data/weather-log.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)).then(j => { wxlog = j; }).catch(() => {}),
+  ];
+  await Promise.all(jobs);
+  draw();
 }
 
 const nowHM = () => new Date().toTimeString().slice(0, 5);
@@ -51,8 +55,10 @@ function draw() {
   else if (t < first) html += beforeCard(trip, diffDays(t, first));
   else html += `<div class="tcard"><div class="tcard__k">여행 끝</div><div class="tcard__t">즐거운 여행이었길 바라요 🙌</div></div>`;
 
+  html += changeAlert();
   html += rainCard(trip, t);
   html += weatherStrip(trip, t);
+  html += changeLog();
   html += walletCard();
   el.innerHTML = html;
 }
@@ -128,10 +134,52 @@ function weatherStrip(trip, t) {
         <small>Day ${i + 1}</small>
         <small>${esc(fmtDate(d.date))}</small>
         <span class="wx__icon" title="${esc(label)}">${icon}</span>
-        ${wx ? `<b>${wx.max}° <i>${wx.min}°</i></b><small>☔ ${wx.pop}%</small>` : `<small>${esc(label)}</small>`}
+        ${wx ? `<b>${wx.max}° <i>${wx.min}°</i></b><small>☔ ${wx.pop}%</small>${rainBar(wx.hours, true)}<small class="wx__rain">${esc(rainSummary(wx))}</small>` : `<small>${esc(label)}</small>`}
       </li>`;
   }).join('');
-  return `<div class="section-head"><h3>날씨</h3><small class="hint">Open-Meteo · 여행 16일 전부터 표시</small></div><ul class="wxs">${cells}</ul>`;
+  return `<div class="section-head"><h3>날씨</h3><small class="hint">막대: 6시~23시 비 · Open-Meteo</small></div><ul class="wxs">${cells}</ul>`;
+}
+
+/* ---------- 예보 변경 기록 (GitHub Actions가 3시간마다 기록) ---------- */
+const stamp = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+function changeAlert() {
+  const ch = wxlog?.changes || [];
+  const seen = localStorage.getItem(SEEN_KEY) || '';
+  const fresh = ch.filter(c => c.at > seen);
+  if (!fresh.length) return '';
+  const c = fresh[0];
+  return `
+    <div class="tcard tcard--rain">
+      <div class="tcard__t">🔔 날씨 예보가 바뀌었어요${fresh.length > 1 ? ` (${fresh.length}건)` : ''}</div>
+      <div class="tcard__sub">${stamp(c.at)} 확인</div>
+      ${c.days.map(d => `<div class="wxch"><b>${esc(d.label)}</b><ul>${d.out.map(o => `<li>${md(o)}</li>`).join('')}</ul></div>`).join('')}
+      <button class="btn btn--sm" data-t="seen">확인</button>
+    </div>`;
+}
+
+function changeLog() {
+  if (!wxlog?.baseline) return '';
+  const base = wxlog.baseline, last = wxlog.latest || base;
+  const rows = last.days.map(d => {
+    const b = base.days.find(x => x.date === d.date);
+    if (!b) return '';
+    const bw = rainWindows(b.hours, isWet).wins.join(', ') || '없음';
+    const lw = rainWindows(d.hours, isWet).wins.join(', ') || '없음';
+    return `<li><b>Day ${d.n} · ${esc(fmtDate(d.date))}</b><span>비 ${esc(bw)}${bw !== lw ? ` → <b>${esc(lw)}</b>` : ' (변화 없음)'} · ${b.pop}%${b.pop !== d.pop ? ` → ${d.pop}%` : ''}</span></li>`;
+  }).join('');
+  const list = (wxlog.changes || []).map(c => `
+    <li class="wxlog__item"><small>${stamp(c.at)}</small>
+      ${c.days.map(d => `<div><b>${esc(d.label)}</b><ul>${d.out.map(o => `<li>${md(o)}</li>`).join('')}</ul></div>`).join('')}
+    </li>`).join('');
+  return `
+    <details class="wxlog">
+      <summary>날씨 변경 기록 <small>${(wxlog.changes || []).length}건 · 마지막 확인 ${stamp(last.at)}</small></summary>
+      <p class="hint">기준: ${stamp(base.at)} 예보 → 지금</p>
+      <ul class="wxlog__base">${rows}</ul>
+      ${list ? `<ul class="wxlog__list">${list}</ul>` : '<p class="hint">기준 이후 바뀐 내용이 없어요. 3시간마다 확인해요.</p>'}
+    </details>`;
 }
 
 function walletCard() {
@@ -153,4 +201,5 @@ function onClick(e) {
   if (t === 'rain') nav.ai(day, '비 예보가 있어요. 이 날 일정을 실내 위주로 바꿔줘. 실외 장소는 가까운 실내 장소(미술관, 쇼핑몰, 실내 명소, 카페 등)로 대체하고 식사 장소는 유지해줘.');
   if (t === 'wallet') nav.wallet(seg);
   if (t === 'cam') nav.cam();
+  if (t === 'seen') { localStorage.setItem(SEEN_KEY, wxlog?.changes?.[0]?.at || ''); draw(); }
 }

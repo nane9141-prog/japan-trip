@@ -1,7 +1,12 @@
 // 날씨 예보 (Open-Meteo, 무료·키 불필요) — 일자별로 그날 장소들의 중심 좌표 기준
 import { hasGeo } from './gmaps.js';
 
-const CACHE_KEY = 'jt.weather.v1';
+const CACHE_KEY = 'jt.weather.v2';
+let last = {};
+const listeners = new Set();
+export const onWeather = fn => listeners.add(fn);
+export const cachedWeather = () => last;
+const publish = data => { last = data; listeners.forEach(fn => fn(data)); return data; };
 const TTL = 3 * 3600 * 1000;
 
 const WMO = {
@@ -33,13 +38,15 @@ export async function tripWeather(trip, force = false) {
   const sig = JSON.stringify(days.map(d => [d.date, d.lat, d.lng]));
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    if (!force && c && c.sig === sig && Date.now() - c.at < TTL) return c.data;
+    if (c && c.sig === sig && !Object.keys(last).length) publish(c.data);   // 오프라인 대비: 마지막 예보 먼저
+    if (!force && c && c.sig === sig && Date.now() - c.at < TTL) return publish(c.data);
   } catch { /* ignore */ }
 
   const p = new URLSearchParams({
     latitude: days.map(d => d.lat).join(','),
     longitude: days.map(d => d.lng).join(','),
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    hourly: 'precipitation_probability,precipitation',
     timezone: 'Asia/Tokyo',
     forecast_days: '16',
   });
@@ -56,8 +63,59 @@ export async function tripWeather(trip, force = false) {
       max: Math.round(dd.temperature_2m_max[k]),
       min: Math.round(dd.temperature_2m_min[k]),
       pop: dd.precipitation_probability_max[k] ?? 0,
+      // 0~23시: [강수확률 %, 강수량 mm]
+      hours: hourlyFor(arr[i]?.hourly, d.date),
     };
   });
   try { localStorage.setItem(CACHE_KEY, JSON.stringify({ sig, at: Date.now(), data })); } catch { /* ignore */ }
-  return data;
+  return publish(data);
+}
+
+function hourlyFor(h, date) {
+  if (!h) return [];
+  const out = [];
+  h.time.forEach((t, i) => { if (t.startsWith(date)) out.push([h.precipitation_probability[i] ?? 0, h.precipitation[i] ?? 0]); });
+  return out;
+}
+
+/** 판단 기준 (scripts/weather-watch.mjs와 동일): 비 = 강수량 0.3mm↑, 비 가능성 = 강수량은 적지만 확률 60%↑ */
+export const isWet = hr => !!hr && hr[1] >= 0.3;
+export const isMaybe = hr => !!hr && hr[1] < 0.3 && hr[0] >= 60;
+export const isRainy = hr => isWet(hr) || isMaybe(hr);
+
+/** "06–09시, 19–23시" 형태 (06~23시 범위) */
+export function rainWindows(hours = [], test = isWet) {
+  const wins = [];
+  let s = null;
+  for (let h = 6; h <= 23; h++) {
+    const r = test(hours[h]);
+    if (r && s === null) s = h;
+    if ((!r || h === 23) && s !== null) { const e = r ? 24 : h; wins.push(`${String(s).padStart(2, '0')}–${String(e).padStart(2, '0')}시`); s = null; }
+  }
+  const early = [0, 1, 2, 3, 4, 5].some(h => isWet(hours[h]));
+  return { early, wins };
+}
+
+/** 시간대별 비 막대 (06~23시). compact=true면 라벨 없이 작게 */
+export function rainBar(hours = [], compact = false) {
+  if (!hours.length) return '';
+  const cols = [];
+  for (let h = 6; h <= 23; h++) {
+    const [pop, mm] = hours[h] || [0, 0];
+    const lvl = mm >= 2 ? 3 : mm >= 0.3 ? 2 : pop >= 60 ? 1 : 0;
+    cols.push(`<i class="rb__c rb__l${lvl}" style="--p:${Math.max(6, pop)}%" title="${h}시 · ${pop}% · ${mm}mm"></i>`);
+  }
+  const labels = compact ? '' : `<div class="rb__x">${[6, 9, 12, 15, 18, 21].map(h => `<span>${h}</span>`).join('')}</div>`;
+  return `<div class="rb ${compact ? 'rb--sm' : ''}"><div class="rb__bars">${cols.join('')}</div>${labels}</div>`;
+}
+
+export function rainSummary(wx) {
+  if (!wx) return '';
+  const { early, wins } = rainWindows(wx.hours, isWet);
+  const maybe = rainWindows(wx.hours, isMaybe).wins;
+  const parts = [];
+  if (early) parts.push('새벽 비');
+  if (wins.length) parts.push(`${wins.join(', ')} 비`);
+  if (maybe.length) parts.push(`${maybe.join(', ')} 비 가능성`);
+  return parts.length ? parts.join(' · ') : '비 소식 없음';
 }
