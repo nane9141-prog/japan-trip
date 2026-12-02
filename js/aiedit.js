@@ -35,7 +35,7 @@ export function initAiEdit(opts) {
   if (localStorage.getItem(UNDO_KEY)) showUndo();
 }
 
-export function openAiEdit() {
+export function openAiEdit(opts = {}) {
   if (!aiReady()) {
     toast('설정 탭에서 AI API 키를 먼저 입력해 주세요');
     document.querySelector('[data-tab="settings"]').click();
@@ -45,6 +45,7 @@ export function openAiEdit() {
   $('#aiScopeDayLabel').textContent = day ? `이 날만 (${fmtDate(day.date)})` : '이 날만';
   $('#aiScopeDay').disabled = !day;
   if (!day) $('#aiScopeAll').checked = true;
+  if (opts.prompt) { $('#aiPrompt').value = opts.prompt; $('#aiScopeDay').checked = !!day; }
   setStage('input');
   $('#aiDialog').showModal();
 }

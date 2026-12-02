@@ -1,16 +1,20 @@
 import { loadTrip, getTrip, onChange, mutate, replaceTrip, fetchRepoTrip, exportJSON, getSettings, saveSettings } from './store.js';
 import { $, $$, fmtDate, todayISO, diffDays, toast } from './util.js';
-import { initPlan, currentDayId } from './plan.js';
-import { initAiEdit } from './aiedit.js';
+import { initPlan, currentDayId, setCurrentDay } from './plan.js';
+import { initAiEdit, openAiEdit } from './aiedit.js';
+import { initToday, renderToday } from './today.js';
+import { initWallet, renderWallet, showWalletSeg } from './wallet.js';
+import { initCamera } from './camera.js';
+import { planTiles, estimateMB, downloadTiles, offlineCount, clearOffline } from './offline.js';
 import { AI_DEFAULT_MODEL } from './ai.js';
 import { showMap } from './mapview.js';
 import { initTalk } from './talk.js';
 import { GMAPS_KEY } from './config.js';
 
-const VIEWS = ['plan', 'map', 'talk', 'settings'];
+const VIEWS = ['today', 'plan', 'map', 'talk', 'wallet', 'settings'];
 
 function go(name, opts = {}) {
-  if (!VIEWS.includes(name)) name = 'plan';
+  if (!VIEWS.includes(name)) name = 'today';
   for (const v of $$('.view')) v.classList.toggle('is-active', v.dataset.view === name);
   for (const t of $$('.tab')) t.setAttribute('aria-selected', String(t.dataset.tab === name));
   document.body.classList.toggle('on-map', name === 'map');
@@ -18,6 +22,9 @@ function go(name, opts = {}) {
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
   if (name === 'map') showMap(opts.day);
   if (name === 'settings') renderSettings();
+  if (name === 'today') renderToday();
+  if (name === 'wallet') renderWallet();
+  $('main .view.is-active')?.scrollTo(0, 0);
 }
 
 function renderHeader() {
@@ -48,6 +55,36 @@ function initSettings() {
   });
   $('#setSaver').addEventListener('change', e => { saveSettings({ saver: e.target.checked }); toast(e.target.checked ? '데이터 절약 켜짐' : '데이터 절약 꺼짐'); });
   $('#setKey').addEventListener('change', e => { saveSettings({ gcpKey: e.target.value.trim() }); toast('저장했어요'); });
+  $('#setForceOsm').addEventListener('change', e => {
+    saveSettings({ forceOsm: e.target.checked });
+    toast('지도 설정을 적용하려고 다시 불러옵니다');
+    setTimeout(() => location.reload(), 700);
+  });
+
+  // 오프라인 지도
+  let offCtl = null;
+  $('#btnOffDl').addEventListener('click', async () => {
+    if (offCtl) { offCtl.abort(); return; }
+    const urls = planTiles(getTrip());
+    if (!urls.length) return toast('위치가 지정된 장소가 없어요');
+    if (!confirm(`지도 타일 ${urls.length.toLocaleString()}장 (약 ${estimateMB(urls.length)}MB)을 받을까요?\nWi-Fi 연결을 권장해요.`)) return;
+    offCtl = new AbortController();
+    const bar = $('#offProgress'); bar.hidden = false;
+    $('#btnOffDl').textContent = '중지';
+    const { fail } = await downloadTiles(urls, (d, n, f) => {
+      bar.firstElementChild.style.width = `${(d / n) * 100}%`;
+      $('#offState').textContent = `받는 중… ${d.toLocaleString()} / ${n.toLocaleString()}${f ? ` (실패 ${f})` : ''}`;
+    }, offCtl.signal);
+    const stopped = offCtl.signal.aborted;
+    offCtl = null; bar.hidden = true;
+    $('#btnOffDl').textContent = '일정 지역 지도 받기';
+    await renderOffline();
+    toast(stopped ? '중지했어요' : fail ? `완료 (실패 ${fail}장 — 다시 받으면 이어서 받아요)` : '오프라인 지도 준비 완료');
+  });
+  $('#btnOffClear').addEventListener('click', async () => {
+    if (!confirm('받아둔 오프라인 지도를 삭제할까요?')) return;
+    await clearOffline(); renderOffline(); toast('삭제했어요');
+  });
 
   $('#btnExport').addEventListener('click', async () => {
     const json = exportJSON();
@@ -90,6 +127,8 @@ function renderSettings() {
     : GMAPS_KEY ? '<b class="ok">●</b> 저장소(config.js)에 등록된 키 사용 중 — 여기에 입력하면 이 기기에서만 덮어씀'
     : '키 없음 — OpenStreetMap 기본 지도 사용 중';
   $('#keyField').hidden = s.provider !== 'google-cloud';
+  $('#setForceOsm').checked = !!s.forceOsm;
+  renderOffline();
 
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const checks = [
@@ -103,6 +142,14 @@ function renderSettings() {
   $('#envChecks').innerHTML = checks.map(([k, ok]) => `<li><b class="${ok ? 'ok' : 'ng'}">${ok ? '✓' : '✕'}</b> ${k}</li>`).join('');
 }
 
+async function renderOffline() {
+  const n = await offlineCount();
+  const need = planTiles(getTrip()).length;
+  $('#offState').innerHTML = n
+    ? `<b class="ok">●</b> 저장된 지도 ${n.toLocaleString()}장 (약 ${estimateMB(n)}MB) · 현재 일정 기준 ${need.toLocaleString()}장`
+    : `받아둔 지도 없음 · 현재 일정 기준 ${need.toLocaleString()}장 (약 ${estimateMB(need)}MB)`;
+}
+
 /* ---------- 시작 ---------- */
 async function boot() {
   await loadTrip();
@@ -112,10 +159,19 @@ async function boot() {
   initPlan({ onShowMap: day => go('map', { day }) });
   initAiEdit({ getCurDay: currentDayId });
   initTalk();
+  initWallet();
+  initCamera({ goSettings: () => go('settings') });
+  initToday({
+    plan: day => { if (day) setCurrentDay(day); go('plan'); },
+    ai: (day, prompt) => { setCurrentDay(day); go('plan'); openAiEdit({ prompt }); },
+    wallet: seg => { showWalletSeg(seg); go('wallet'); },
+    cam: () => { go('talk'); $('#btnCam').click(); },
+  });
   initSettings();
+  $('#btnSettings').addEventListener('click', () => go('settings'));
 
   for (const t of $$('.tab')) t.addEventListener('click', () => go(t.dataset.tab, t.dataset.tab === 'map' ? { day: currentDayId() } : {}));
-  go(location.hash.slice(1) || 'plan');
+  go(location.hash.slice(1) || 'today');
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW', err));

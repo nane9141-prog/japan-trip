@@ -273,7 +273,7 @@ function renderHistory() {
 const saveHistory = () => { try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch { /* ignore */ } };
 
 /* ---------- 음성 출력 / 크게 보기 ---------- */
-function speak(text, lang) {
+export function speak(text, lang) {
   if (!('speechSynthesis' in window) || !text) return;
   const tag = LANGS[lang]?.stt || lang;
   const u = new SpeechSynthesisUtterance(text);
@@ -297,7 +297,7 @@ function speak(text, lang) {
   speechSynthesis.speak(u);
 }
 
-function openShow(dst, src, lang) {
+export function openShow(dst, src, lang) {
   $('#showDst').textContent = dst;
   $('#showSrc').textContent = src || '';
   $('#show').dataset.lang = lang;

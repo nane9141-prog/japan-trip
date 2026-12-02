@@ -70,7 +70,7 @@ export function exportJSON() {
   return JSON.stringify(clean, null, 2);
 }
 
-const DEFAULT_SETTINGS = { provider: 'google-free', gcpKey: '', from: 'ja', to: 'ko', autoSpeak: false, earMode: false, saver: false, gmapsKey: '', aiProvider: 'gemini', aiKey: '', aiModel: '' };
+const DEFAULT_SETTINGS = { provider: 'google-free', gcpKey: '', from: 'ja', to: 'ko', autoSpeak: false, earMode: false, saver: false, gmapsKey: '', aiProvider: 'gemini', aiKey: '', aiModel: '', forceOsm: false };
 export function getSettings() {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SET_KEY) || '{}') }; }
   catch { return { ...DEFAULT_SETTINGS }; }

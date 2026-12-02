@@ -4,6 +4,7 @@ import { getTrip, onChange } from './store.js';
 import { $, esc, fmtDate, dayColor, toast } from './util.js';
 import { hasGeo, placeUrl, dirUrl } from './gmaps.js';
 import { gmapsKey, loadGoogle, onAuthFail } from './gmapsapi.js';
+import { getSettings } from './store.js';
 
 let provider = null;          // 'google' | 'leaflet'
 let initPromise = null;
@@ -35,7 +36,8 @@ async function init() {
   $('#btnLocate').addEventListener('click', toggleLocate);
   onChange(() => { if (isActive()) render(); });
 
-  if (gmapsKey()) {
+  // 오프라인이거나 '항상 기본 지도'면 받아둔 지도(OSM)로
+  if (gmapsKey() && !getSettings().forceOsm && navigator.onLine) {
     try {
       await initGoogle();
       provider = 'google';
@@ -74,7 +76,7 @@ function fallbackToLeaflet() {
 function initLeaflet() {
   lmap = L.map('map', { zoomControl: false }).setView([34.68, 135.5], 11);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd', maxZoom: 20,
+    subdomains: 'abcd', maxZoom: 20, crossOrigin: true,   // CORS → 서비스워커가 캐시 가능
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
   }).addTo(lmap);
   llayer = L.layerGroup().addTo(lmap);

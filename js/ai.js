@@ -4,7 +4,8 @@ import { getSettings } from './store.js';
 export const AI_DEFAULT_MODEL = { gemini: 'gemini-flash-latest', claude: 'claude-sonnet-5-5' };
 export const aiReady = () => !!getSettings().aiKey?.trim();
 
-export async function askJSON(system, user, signal) {
+/** images: [{ mime, data(base64) }] — 사진 번역 등에 사용 */
+export async function askJSON(system, user, signal, images = []) {
   const s = getSettings();
   const provider = s.aiProvider || 'gemini';
   const key = s.aiKey.trim();
@@ -20,7 +21,16 @@ export async function askJSON(system, user, signal) {
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true',
       },
-      body: JSON.stringify({ model, max_tokens: 12000, system, messages: [{ role: 'user', content: user }] }),
+      body: JSON.stringify({
+        model, max_tokens: 12000, system,
+        messages: [{
+          role: 'user',
+          content: [
+            ...images.map(im => ({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } })),
+            { type: 'text', text: user },
+          ],
+        }],
+      }),
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j?.error?.message || `Claude ${r.status}`);
@@ -32,7 +42,7 @@ export async function askJSON(system, user, signal) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
+        contents: [{ role: 'user', parts: [...images.map(im => ({ inlineData: { mimeType: im.mime, data: im.data } })), { text: user }] }],
         generationConfig: { responseMimeType: 'application/json' },
       }),
     });

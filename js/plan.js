@@ -14,6 +14,7 @@ const ICON = {
 };
 
 export const currentDayId = () => cur;
+export function setCurrentDay(id) { cur = id; render(); }
 
 export function initPlan(opts) {
   onShowMap = opts.onShowMap;
