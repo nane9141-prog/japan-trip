@@ -60,6 +60,24 @@ GitHub 저장소 → **Settings → Pages → Source: Deploy from a branch → `
 
 **좌표 얻는 법**: 구글맵에서 장소를 연 뒤 브라우저 주소창 URL을 `구글맵 링크 또는 좌표` 칸에 붙여넣으면 자동 추출됩니다. (`maps.app.goo.gl` 단축 링크는 좌표를 읽을 수 없음)
 
+## Google 지도 연동 (선택)
+
+키가 없으면 OpenStreetMap 지도 + 구글맵 링크로 동작합니다. 키를 넣으면 지도 탭이 구글 지도로 바뀌고, 장소 검색이 Google Places로 바뀝니다. 검색으로 고른 장소는 구글맵의 정확한 장소 페이지로 연결됩니다.
+
+1. https://console.cloud.google.com → 새 프로젝트 만들기
+2. **결제** → 결제 계정 연결 (카드 등록. 지도 표시·장소 검색은 항목마다 매월 무료 한도가 있어 개인 사용은 사실상 무료)
+3. **API 및 서비스 → 라이브러리**에서 사용 설정
+   - Maps JavaScript API
+   - Places API (New)
+4. **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → API 키**
+5. 만든 키의 **키 수정**
+   - 애플리케이션 제한사항: **웹사이트** → `https://nane9141-prog.github.io/*` 추가 (로컬 테스트용 `http://localhost:8000/*` 선택)
+   - API 제한사항: **키 제한** → Maps JavaScript API, Places API (New) 체크
+6. 키 등록 (둘 중 하나)
+   - 모든 기기 공통: `js/config.js`의 `GMAPS_KEY`에 넣고 커밋·푸시 (웹사이트 제한을 걸었으면 공개돼도 다른 사이트에서 못 씀)
+   - 기기별: 앱 **설정 → 지도 → Google Maps API 키**에 붙여넣기
+7. (권장) **결제 → 예산 및 알림**에서 월 1달러 예산 알림 설정
+
 ## 실시간 번역 참고
 
 - 브라우저 내장 음성 인식(Web Speech API)을 사용 → **Android Chrome / iPhone Safari(iOS 14.5+)** 에서 동작. 반드시 **HTTPS**(GitHub Pages OK).

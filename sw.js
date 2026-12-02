@@ -1,8 +1,8 @@
 // 오프라인 지원: 앱 화면은 캐시, 일정 데이터는 네트워크 우선, 지도 타일은 본 영역만 캐시
-const VERSION = 'jt-v2';
+const VERSION = 'jt-v3';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/store.js', 'js/util.js', 'js/plan.js', 'js/mapview.js', 'js/gmaps.js', 'js/translate.js', 'js/talk.js',
+  'js/app.js', 'js/store.js', 'js/util.js', 'js/plan.js', 'js/mapview.js', 'js/gmaps.js', 'js/translate.js', 'js/talk.js', 'js/config.js', 'js/gmapsapi.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'icons/icon.svg', 'icons/icon-192.png', 'data/trip.json',
 ];

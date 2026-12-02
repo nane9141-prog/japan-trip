@@ -176,7 +176,7 @@ function openItem(id) {
   if (!trip.days.length) { addDay(); return; }
   const found = id ? findItem(id) : null;
   const it = found?.item || { name: '', time: '', cat: 'sight', memo: '' };
-  editing = { id, lat: it.lat ?? null, lng: it.lng ?? null, gmaps: it.gmaps || '', address: it.address || '' };
+  editing = { id, lat: it.lat ?? null, lng: it.lng ?? null, gmaps: it.gmaps || '', address: it.address || '', pid: it.pid || '' };
 
   const f = $('#itemForm');
   f.name.value = it.name || '';
@@ -198,7 +198,7 @@ function openItem(id) {
 
 function updateLocInfo() {
   const el = $('#locInfo');
-  if (Number.isFinite(editing.lat)) el.innerHTML = `<span class="ok">● 위치 지정됨</span> ${editing.lat.toFixed(5)}, ${editing.lng.toFixed(5)}${editing.address ? ' · ' + esc(editing.address.split(',').slice(0, 3).join(',')) : ''}`;
+  if (Number.isFinite(editing.lat)) el.innerHTML = `<span class="ok">● 위치 지정됨${editing.pid ? ' · Google 장소 연결' : ''}</span> ${editing.lat.toFixed(5)}, ${editing.lng.toFixed(5)}${editing.address ? ' · ' + esc(editing.address.split(',').slice(0, 3).join(',')) : ''}`;
   else if (editing.gmaps) el.innerHTML = `<span class="ok">● 구글맵 링크 연결됨</span> (좌표가 없어 앱 지도에는 표시되지 않아요)`;
   else el.textContent = '위치가 없으면 구글맵에서 이름으로 검색합니다.';
 }
@@ -207,6 +207,7 @@ function onLocInput(e) {
   const v = e.target.value.trim();
   const p = parseLocation(v);
   editing.gmaps = p?.url || '';
+  editing.pid = '';
   editing.lat = p?.lat ?? null;
   editing.lng = p?.lng ?? null;
   editing.address = '';
@@ -227,10 +228,11 @@ async function doSearch() {
   const ul = $('#searchResults');
   ul.innerHTML = '<li class="hint">검색 중…</li>';
   try {
-    const rs = await searchPlaces(qv);
+    const { source, results: rs } = await searchPlaces(qv, tripCenter());
     ul.innerHTML = rs.length
       ? rs.map((r, i) => `<li><button type="button" data-i="${i}"><b>${esc(r.name)}</b><small>${esc(r.address)}</small></button></li>`).join('')
       : '<li class="hint">결과 없음 — 일본어/영어 이름으로 검색하거나 구글맵 링크를 붙여넣으세요.</li>';
+    if (rs.length) ul.insertAdjacentHTML('beforeend', `<li class="hint">${source === 'google' ? 'Google 장소 검색' : 'OpenStreetMap 검색'}</li>`);
     ul._results = rs;
   } catch (err) {
     ul.innerHTML = `<li class="hint">검색 실패: ${esc(err.message)}</li>`;
@@ -241,12 +243,18 @@ function pickResult(e) {
   const b = e.target.closest('button[data-i]');
   if (!b) return;
   const r = $('#searchResults')._results[+b.dataset.i];
-  Object.assign(editing, { lat: r.lat, lng: r.lng, address: r.address, gmaps: '' });
+  Object.assign(editing, { lat: r.lat, lng: r.lng, address: r.address, gmaps: '', pid: r.pid || '' });
   const f = $('#itemForm');
   if (!f.name.value.trim()) f.name.value = r.name;
   f.loc.value = `${r.lat}, ${r.lng}`;
   $('#searchResults').innerHTML = '';
   updateLocInfo();
+}
+
+function tripCenter() {
+  const pts = getTrip().days.flatMap(d => d.items).filter(hasGeo);
+  if (!pts.length) return { lat: 34.8, lng: 135.6 };
+  return { lat: pts.reduce((a, p) => a + p.lat, 0) / pts.length, lng: pts.reduce((a, p) => a + p.lng, 0) / pts.length };
 }
 
 function insertByTime(items, it) {
@@ -269,6 +277,7 @@ function saveItem(e) {
     lat: Number.isFinite(editing.lat) ? editing.lat : null,
     lng: Number.isFinite(editing.lng) ? editing.lng : null,
     gmaps: editing.gmaps || '',
+    pid: editing.pid || '',
     address: editing.address || '',
   };
   const targetId = f.day.value;

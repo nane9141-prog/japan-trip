@@ -1,19 +1,24 @@
 // 구글맵 연동: API 키 없이 공식 Maps URL 스킴 사용 (모바일에선 구글맵 앱으로 열림)
 // https://developers.google.com/maps/documentation/urls/get-started
 
+import { gmapsKey, googleTextSearch } from './gmapsapi.js';
+
 export const hasGeo = it => Number.isFinite(it?.lat) && Number.isFinite(it?.lng);
 const q = it => (hasGeo(it) ? `${it.lat},${it.lng}` : it.name);
 
 export function placeUrl(it) {
   if (it.gmaps) return it.gmaps;
-  const p = new URLSearchParams({ api: '1', query: hasGeo(it) ? `${it.lat},${it.lng}` : it.name });
+  // place id가 있으면 구글맵의 정확한 장소 페이지(리뷰·영업시간)로 열림
+  const p = new URLSearchParams({ api: '1', query: it.pid ? it.name : (hasGeo(it) ? `${it.lat},${it.lng}` : it.name) });
+  if (it.pid) p.set('query_place_id', it.pid);
   return `https://www.google.com/maps/search/?${p}`;
 }
 
 /** origin 생략 시 구글맵이 현재 위치에서 출발 */
 export function dirUrl(dest, origin = null, mode = 'transit') {
   const p = new URLSearchParams({ api: '1', destination: q(dest), travelmode: mode });
-  if (origin) p.set('origin', q(origin));
+  if (dest.pid) p.set('destination_place_id', dest.pid);
+  if (origin) { p.set('origin', q(origin)); if (origin.pid) p.set('origin_place_id', origin.pid); }
   return `https://www.google.com/maps/dir/?${p}`;
 }
 
@@ -49,8 +54,16 @@ export function parseLocation(text) {
   return Object.keys(out).length ? out : null;
 }
 
-/** 장소 검색 (OpenStreetMap Nominatim, 무료) */
-export async function searchPlaces(query) {
+/** 장소 검색: Google 키가 있으면 Google Places, 없거나 실패하면 OpenStreetMap */
+export async function searchPlaces(query, bias) {
+  if (gmapsKey()) {
+    try { return { source: 'google', results: await googleTextSearch(query, bias) }; }
+    catch (e) { console.warn('Places 검색 실패 → OSM', e); }
+  }
+  return { source: 'osm', results: await searchOSM(query) };
+}
+
+async function searchOSM(query) {
   const p = new URLSearchParams({ format: 'jsonv2', q: query, countrycodes: 'jp', 'accept-language': 'ko,ja,en', limit: '8' });
   const res = await fetch(`https://nominatim.openstreetmap.org/search?${p}`);
   if (!res.ok) throw new Error('검색 서버 응답 오류');
