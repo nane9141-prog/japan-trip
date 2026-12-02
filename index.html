@@ -27,6 +27,15 @@
     <!-- 일정 -->
     <section class="view" id="view-plan" data-view="plan">
       <div class="chips" id="dayChips"></div>
+      <div class="undobar" id="undoBar" hidden>
+        <span>AI 수정을 적용했어요</span>
+        <button class="btn btn--sm" data-undo>되돌리기</button>
+        <button class="mini" data-dismiss aria-label="닫기">✕</button>
+      </div>
+      <button class="aibar" data-act="ai">
+        <span class="aibar__icon">✨</span>
+        <span>말로 일정 수정하기 <small>예: 점심을 근처 라멘집으로 바꿔줘</small></span>
+      </button>
       <div id="dayBody"></div>
     </section>
 
@@ -99,6 +108,19 @@
         <label class="field"><span>Google Maps API 키</span><input id="setGmapsKey" placeholder="AIza... (비우면 기본 지도)" autocomplete="off"></label>
         <p class="hint" id="gmapsState"></p>
         <p class="hint">키를 넣으면 지도 탭이 구글 지도로 바뀌고, 장소 검색도 Google 검색을 씁니다. 키가 잘못되면 기본 지도로 자동 전환됩니다.</p>
+      </div>
+
+      <div class="group">
+        <h3>AI 일정 수정</h3>
+        <label class="field"><span>AI 엔진</span>
+          <select id="setAiProvider">
+            <option value="gemini">Google Gemini (무료 키 발급 가능)</option>
+            <option value="claude">Anthropic Claude</option>
+          </select>
+        </label>
+        <label class="field"><span>API 키</span><input id="setAiKey" placeholder="키 붙여넣기" autocomplete="off"></label>
+        <label class="field"><span>모델 (비우면 기본값)</span><input id="setAiModel" autocomplete="off"></label>
+        <p class="hint">Gemini 키: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · 키는 이 기기에만 저장되고 저장소에는 올라가지 않아요.</p>
       </div>
 
       <div class="group">
@@ -207,6 +229,30 @@
         <button type="submit" class="btn btn--primary" value="save">저장</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- AI 일정 수정 -->
+  <dialog class="sheet" id="aiDialog">
+    <div class="sheet__form">
+      <div class="sheet__head">
+        <h3>✨ 말로 일정 수정</h3>
+        <button class="iconbtn" id="aiCancel" aria-label="닫기">✕</button>
+      </div>
+      <div class="sheet__body">
+        <textarea id="aiPrompt" class="aiprompt" rows="3" placeholder="예: 둘째 날 금각사 빼고 니시키 시장 넣어줘"></textarea>
+        <div class="chips chips--wrap" id="aiExamples"></div>
+        <div class="seg">
+          <label><input type="radio" name="aiScope" id="aiScopeDay" checked><span id="aiScopeDayLabel">이 날만</span></label>
+          <label><input type="radio" name="aiScope" id="aiScopeAll"><span>전체 일정</span></label>
+        </div>
+        <p class="hint" id="aiStatus"></p>
+        <div class="diff" id="aiPreview"></div>
+      </div>
+      <div class="sheet__foot">
+        <button class="btn" id="aiRun">수정안 만들기</button>
+        <button class="btn btn--primary" id="aiApply" hidden>적용</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- 크게 보기 -->

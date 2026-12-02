@@ -1,5 +1,6 @@
 import { getTrip, mutate, onChange, findItem } from './store.js';
 import { $, esc, uid, fmtDate, todayISO, addDays, toast, dayColor, CATS } from './util.js';
+import { openAiEdit } from './aiedit.js';
 import { hasGeo, placeUrl, dirUrl, routeUrl, parseLocation, searchPlaces } from './gmaps.js';
 
 let cur = null;          // 선택된 일자 id
@@ -124,6 +125,7 @@ function onClick(e) {
     case 'add-item': openItem(null); break;
     case 'edit': openItem(id); break;
     case 'map': onShowMap(cur); break;
+    case 'ai': openAiEdit(); break;
     case 'toggle': mutate(() => { const f = findItem(id); f.item.done = !f.item.done; }); break;
     case 'up': case 'down': mutate(() => {
       const f = findItem(id); const j = f.index + (act === 'up' ? -1 : 1);

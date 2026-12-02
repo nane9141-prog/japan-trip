@@ -1,6 +1,8 @@
 import { loadTrip, getTrip, onChange, mutate, replaceTrip, fetchRepoTrip, exportJSON, getSettings, saveSettings } from './store.js';
 import { $, $$, fmtDate, todayISO, diffDays, toast } from './util.js';
 import { initPlan, currentDayId } from './plan.js';
+import { initAiEdit } from './aiedit.js';
+import { AI_DEFAULT_MODEL } from './ai.js';
 import { showMap } from './mapview.js';
 import { initTalk } from './talk.js';
 import { GMAPS_KEY } from './config.js';
@@ -36,6 +38,9 @@ function renderHeader() {
 function initSettings() {
   $('#setTitle').addEventListener('change', e => mutate(t => { t.title = e.target.value.trim() || '일본 여행'; }));
   $('#setProvider').addEventListener('change', e => { saveSettings({ provider: e.target.value }); renderSettings(); });
+  $('#setAiProvider').addEventListener('change', e => { saveSettings({ aiProvider: e.target.value, aiModel: '' }); renderSettings(); });
+  $('#setAiKey').addEventListener('change', e => { saveSettings({ aiKey: e.target.value.trim() }); toast('저장했어요'); });
+  $('#setAiModel').addEventListener('change', e => saveSettings({ aiModel: e.target.value.trim() }));
   $('#setGmapsKey').addEventListener('change', e => {
     saveSettings({ gmapsKey: e.target.value.trim() });
     toast('지도 설정을 적용하려고 다시 불러옵니다');
@@ -77,6 +82,10 @@ function renderSettings() {
   $('#setKey').value = s.gcpKey;
   $('#setSaver').checked = !!s.saver;
   $('#setGmapsKey').value = s.gmapsKey;
+  $('#setAiProvider').value = s.aiProvider;
+  $('#setAiKey').value = s.aiKey;
+  $('#setAiModel').value = s.aiModel;
+  $('#setAiModel').placeholder = AI_DEFAULT_MODEL[s.aiProvider];
   $('#gmapsState').innerHTML = s.gmapsKey ? '<b class="ok">●</b> 이 기기에 입력한 키 사용 중'
     : GMAPS_KEY ? '<b class="ok">●</b> 저장소(config.js)에 등록된 키 사용 중 — 여기에 입력하면 이 기기에서만 덮어씀'
     : '키 없음 — OpenStreetMap 기본 지도 사용 중';
@@ -101,6 +110,7 @@ async function boot() {
   onChange(renderHeader);
 
   initPlan({ onShowMap: day => go('map', { day }) });
+  initAiEdit({ getCurDay: currentDayId });
   initTalk();
   initSettings();
 
